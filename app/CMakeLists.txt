@@ -1,27 +1,21 @@
-# Build the app, using the HAL
-
-find_package(ALSA REQUIRED)
-
 include_directories(include)
+include_directories(../hal/include)
+
 file(GLOB MY_SOURCES "src/*.c")
-add_executable(MS2 ${MY_SOURCES})
+add_executable(PARTY_TIME ${MY_SOURCES})
 
-# Make use of the HAL library
-target_link_libraries(MS2 LINK_PRIVATE hal)
+# Point to your cross-compiled ARM64 libraries (gpiod, asound, etc.)
+target_link_directories(PARTY_TIME PRIVATE /home/djm21/ensc351/public/myApps/arm64-libs)
 
-# 3. Include directories so headers are found
-target_include_directories(MS2 PRIVATE ${CMAKE_SOURCE_DIR})
+# Link HAL, pthreads, and ALSA (asound)
+target_link_libraries(PARTY_TIME PRIVATE hal pthread asound)
 
-# 4. Link the ALSA library (asound) to your executable
-target_link_libraries(MS2 LINK_PRIVATE asound)
-target_link_libraries(MS2 LINK_PRIVATE gpiod)
-
-# Copy executable to final location (change `hello_world` to project name as needed)
-add_custom_command(TARGET MS2 POST_BUILD 
+# Copy executable and audio tracks to NFS directory
+add_custom_command(TARGET PARTY_TIME POST_BUILD 
   COMMAND "${CMAKE_COMMAND}" -E copy 
-     "$<TARGET_FILE:MS2>"
-     "~/ensc351/public/myApps/MS2"
-   COMMAND "${CMAKE_COMMAND}" -E copy_directory
-      "${CMAKE_SOURCE_DIR}/tracks"
-      "~/ensc351/public/myApps/tracks"
-  COMMENT "Copying ARM executable to public NFS directory")
+     "$<TARGET_FILE:PARTY_TIME>"
+     "/home/djm21/ensc351/public/myApps/PARTY_TIME"
+  COMMAND "${CMAKE_COMMAND}" -E copy_directory
+     "${CMAKE_SOURCE_DIR}/tracks"
+     "/home/djm21/ensc351/public/myApps/tracks"
+  COMMENT "Copying ARM executable and audio tracks to public NFS directory")

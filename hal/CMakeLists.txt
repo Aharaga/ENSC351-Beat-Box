@@ -1,10 +1,19 @@
-# CMakeList.txt for HAL
-#   Build a library (`hal`) which exposes the header files as "hal/*.h"
-#   Use header as: #include "hal/button.h"
+cmake_minimum_required(VERSION 3.10)
+project(hal C)
 
-include_directories(hal/include)
-file(GLOB MY_SOURCES "src/*.c")
+add_library(hal STATIC
+    src/button.c
+    src/rotary.c
+    src/oled.c
+    src/display.c
+    src/fader.c
+    src/audio.c
+)
 
-add_library(hal STATIC ${MY_SOURCES})
+target_include_directories(hal SYSTEM PUBLIC 
+    include
+    /home/djm21/ensc351/public/myApps/arm64-libs/include
+)
 
-target_include_directories(hal PUBLIC include)
+target_link_directories(hal PUBLIC /home/djm21/ensc351/public/myApps/arm64-libs)
+target_link_libraries(hal PUBLIC gpiod asound pthread)

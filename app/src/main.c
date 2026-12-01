@@ -1,19 +1,17 @@
-
 #include <stdio.h>
+#include <stdbool.h>
 #include <unistd.h>
-#include <stdint.h>
-#include <fcntl.h>
-#include <sys/ioctl.h>
-#include <linux/spi/spidev.h>
 #include <signal.h>
 
 #include "audio.h"
 #include "display.h"
 #include "button.h"
+#include "fader.h"
+#include "rotary.h"
 
-#define SPI_DEVICE "/dev/spidev0.0"
-#define SPI_SPEED 1000000
-#define ADC_MAX 4095.0f
+#define FADER_CH_A      0
+#define FADER_CH_B      1
+#define FADER_CH_CROSS  2
 
 static volatile sig_atomic_t running = 1;
 
@@ -24,84 +22,65 @@ static void stopProgram(int sig)
     running = 0;
 }
 
-// Read a channel from the MCP3208
-static int readADC(int fd, int channel)
-{
-    uint8_t tx[3] = {
-        0x06 | ((channel & 0x04) >> 2),
-        (channel & 0x03) << 6,
-        0x00
-    };
-
-    uint8_t rx[3] = {0};
-
-    struct spi_ioc_transfer transfer = {
-        .tx_buf = (unsigned long)tx,
-        .rx_buf = (unsigned long)rx,
-        .len = 3,
-        .speed_hz = SPI_SPEED,
-        .bits_per_word = 8
-    };
-
-    if (ioctl(fd, SPI_IOC_MESSAGE(1), &transfer) < 0) {
-        perror("SPI transfer failed");
-        return -1;
-    }
-
-    return ((rx[1] & 0x0F) << 8) | rx[2];
-}
-
 int main(void)
 {
     signal(SIGINT, stopProgram);
 
     printf("Starting DJ Mixer...\n");
 
-    // Open SPI connection to the ADC
-    int fd = open(SPI_DEVICE, O_RDWR);
-
-    if (fd < 0) {
-        perror("Failed to open SPI");
-        return 1;
-    }
-
-    uint8_t mode = SPI_MODE_0;
-    uint8_t bits = 8;
-    uint32_t speed = SPI_SPEED;
-
-    if (ioctl(fd, SPI_IOC_WR_MODE, &mode) < 0 ||
-        ioctl(fd, SPI_IOC_WR_BITS_PER_WORD, &bits) < 0 ||
-        ioctl(fd, SPI_IOC_WR_MAX_SPEED_HZ, &speed) < 0) {
-        perror("SPI setup failed");
-        close(fd);
+    // Initialize SPI with faders (MCP3208)
+    if (fader_init() < 0) {
+        fprintf(stderr, "Fader initialization failed\n");
         return 1;
     }
 
     // Initialize the four buttons
     if (!button_init()) {
-        printf("Button initialization failed\n");
-        close(fd);
+        fprintf(stderr, "Button initialization failed\n");
+        fader_close();
         return 1;
     }
 
     // Start the OLED
     display_init();
 
-    // Start Amanda's audio engine
-    if (!Audio_init("tracks/trackA.wav", "tracks/trackB.wav")) {
+    // Start the rotary encoder monitoring thread
+    Rotary_init();
+
+// Define the track lists for each deck (add any new 44.1kHz 16-bit stereo .wav files here)
+    const char *tracksA[] = {
+        "tracks/IamTheFire.wav",
+        "tracks/jolene.wav",
+        "tracks/myHouse.wav",
+        "tracks/callMeMaybe.wav",
+        "tracks/spinMeRound.wav"
+    };
+    const char *tracksB[] = {
+        "tracks/IMissTheMisery.wav",
+        "tracks/9to5.wav",
+        "tracks/holdingOutForAHero.wav",
+        "tracks/promiscuous.wav"
+    };
+
+    const int numTracksA = sizeof(tracksA) / sizeof(tracksA[0]);
+    const int numTracksB = sizeof(tracksB) / sizeof(tracksB[0]);
+    int indexA = 0;
+    int indexB = 0;
+
+    // Start the audio engine with the first track in each list
+    if (!Audio_init(tracksA[indexA], tracksB[indexB])) {
+        Rotary_cleanup();
         button_cleanup();
         display_close();
-        close(fd);
+        fader_close();
         return 1;
     }
 
     int displayCounter = 0;
-    // Both tracks start playing
     bool playingA = true;
     bool playingB = true;
 
     while (running) {
-
         // Check for new button presses
         if (button_was_pressed(BUTTON_A_PLAY)) {
             playingA = !playingA;
@@ -109,7 +88,10 @@ int main(void)
         }
 
         if (button_was_pressed(BUTTON_A_NEXT)) {
-            printf("Button A: Next Track pressed\n");
+            indexA = (indexA + 1) % numTracksA;
+            if (Audio_setTrackA(tracksA[indexA])) {
+                printf("Track A switched to: %s\n", tracksA[indexA]);
+            }
         }
 
         if (button_was_pressed(BUTTON_B_PLAY)) {
@@ -118,51 +100,48 @@ int main(void)
         }
 
         if (button_was_pressed(BUTTON_B_NEXT)) {
-            printf("Button B: Next Track pressed\n");
+            indexB = (indexB + 1) % numTracksB;
+            if (Audio_setTrackB(tracksB[indexB])) {
+                printf("Track B switched to: %s\n", tracksB[indexB]);
+            }
         }
 
-        // Read all three physical faders
-        int adcA = readADC(fd, 0);
-        int adcB = readADC(fd, 1);
-        int adcCross = readADC(fd, 2);
+        // Read normalized fader positions (0.0 to 1.0)
+        float volumeA = fader_get(FADER_CH_A);
+        float volumeB = fader_get(FADER_CH_B);
+        float crossfade = fader_get(FADER_CH_CROSS);
 
-        if (adcA < 0 || adcB < 0 || adcCross < 0) {
+        if (volumeA < 0.0f || volumeB < 0.0f || crossfade < 0.0f) {
             break;
         }
 
-        // Convert ADC readings to values between 0 and 1
-        float volumeA = adcA / ADC_MAX;
-        float volumeB = adcB / ADC_MAX;
-        float crossfade = adcCross / ADC_MAX;
-
-        // Update audio using the physical faders
-        Audio_setVolumeA(volumeA);
-        Audio_setVolumeB(volumeB);
+        // Update audio using the physical faders (mute when paused)
+        Audio_setVolumeA(playingA ? volumeA : 0.0f);
+        Audio_setVolumeB(playingB ? volumeB : 0.0f);
         Audio_setCrossfade(crossfade);
 
-        // Convert volumes to percentages for the OLED
-        int percentA = (int)(volumeA * 100);
-        int percentB = (int)(volumeB * 100);
+        // Update playback speed from the two rotary encoders (0.50x to 1.50x)
+        Audio_setSpeedA(Rotary_getSpeedA());
+        Audio_setSpeedB(Rotary_getSpeedB());
 
         // Update the OLED less often than the buttons
         if (displayCounter == 0) {
             display_update("TRACK A", "TRACK B",
-                percentA, percentB, playingA, playingB,
-                (int)(crossfade * 100));
+                (int)(volumeA * 100), (int)(volumeB * 100),
+                playingA, playingB, (int)(crossfade * 100));
         }
 
         displayCounter = (displayCounter + 1) % 10;
-
         usleep(5000);
     }
 
     // Clean up everything
     Audio_cleanup();
+    Rotary_cleanup();
     button_cleanup();
     display_close();
-    close(fd);
+    fader_close();
 
     printf("DJ Mixer stopped.\n");
-
     return 0;
 }

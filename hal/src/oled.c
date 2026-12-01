@@ -81,10 +81,14 @@ void oled_clear(void)
     }
 }
 
-// Close I2C connection
+// Clear display, power down SSD1306 panel, and close I2C connection
 void oled_close(void)
 {
     if (oled_fd >= 0) {
+        oled_clear();        // Zero out GDDRAM so no ghost pixels remain on next boot
+        oled_command(0xAE);  // Display off (sleep mode)
+        oled_command(0x8D);  // Charge pump configuration
+        oled_command(0x10);  // Disable internal charge pump
         close(oled_fd);
         oled_fd = -1;
     }

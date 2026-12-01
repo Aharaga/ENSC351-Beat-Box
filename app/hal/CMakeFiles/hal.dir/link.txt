@@ -1,0 +1,2 @@
+/usr/bin/aarch64-linux-gnu-ar qc libhal.a CMakeFiles/hal.dir/src/button.c.o CMakeFiles/hal.dir/src/joystick.c.o CMakeFiles/hal.dir/src/led.c.o CMakeFiles/hal.dir/src/ledcomp.c.o CMakeFiles/hal.dir/src/periodTimer.c.o CMakeFiles/hal.dir/src/rotary.c.o CMakeFiles/hal.dir/src/oled.c.o
+/usr/bin/aarch64-linux-gnu-ranlib libhal.a
