@@ -1,1 +1,0 @@
-/usr/bin/aarch64-linux-gnu-gcc -Wl,--dependency-file=CMakeFiles/PARTY_TIME.dir/link.d CMakeFiles/PARTY_TIME.dir/src/main.c.o -o PARTY_TIME   -L/home/djm21/ensc351/public/myApps/arm64-libs  -Wl,-rpath,/home/djm21/ensc351/public/myApps/arm64-libs ../hal/libhal.a -lgpiod

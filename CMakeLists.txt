@@ -1,6 +1,6 @@
 # CMake Build Configuration for root of project
 cmake_minimum_required(VERSION 3.18)
-project(MS2 VERSION 1.0 DESCRIPTION "milestone 2" LANGUAGES C)
+project(DJ-Mixer VERSION 1.0 DESCRIPTION "A DJ mixer" LANGUAGES C)
 
 # Compiler options (inherited by sub-folders)
 set(CMAKE_C_STANDARD 11)

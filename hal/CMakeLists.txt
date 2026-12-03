@@ -12,8 +12,8 @@ add_library(hal STATIC
 
 target_include_directories(hal SYSTEM PUBLIC 
     include
-    /home/djm21/ensc351/public/myApps/arm64-libs/include
+    $ENV{HOME}/ensc351/public/myApps/arm64-libs/include
 )
 
-target_link_directories(hal PUBLIC /home/djm21/ensc351/public/myApps/arm64-libs)
+target_link_directories(hal PUBLIC $ENV{HOME}/ensc351/public/myApps/arm64-libs)
 target_link_libraries(hal PUBLIC gpiod asound pthread)
